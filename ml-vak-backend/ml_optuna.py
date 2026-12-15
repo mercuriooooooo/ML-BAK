@@ -3,20 +3,27 @@ import pandas as pd
 import numpy as np
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import r2_score, mean_squared_error
-from ml_core import build_model_plot_and_data, bayesian_bias_update
+from ml_core import build_model_plot_and_data, bayesian_bias_update, cleaned_paths, mape_percent
 
 from sklearn.linear_model import HuberRegressor, Ridge, Lasso, ElasticNet, BayesianRidge
-from sklearn.ensemble import RandomForestRegressor, BaggingRegressor
-from ml_core import build_model_plot_and_data
+from sklearn.ensemble import (
+    BaggingRegressor,
+    ExtraTreesRegressor,
+    GradientBoostingRegressor,
+    RandomForestRegressor,
+    StackingRegressor,
+    VotingRegressor,
+)
 
 optuna.logging.set_verbosity(optuna.logging.WARNING)
 
-def run_optimization_all(n_trials: int = 15):
+def run_optimization_all(n_trials: int = 15, task: str = "custom"):
+    paths = cleaned_paths(task)
     try:
-        X_train = pd.read_csv("temp_X_clean.csv")
-        y_train = pd.read_csv("temp_y_clean.csv")['FBP']
-        X_test = pd.read_csv("temp_X_test.csv")
-        y_test = pd.read_csv("temp_y_test.csv")['FBP']
+        X_train = pd.read_csv(paths["X_train"])
+        y_train = pd.read_csv(paths["y_train"]).iloc[:, 0]
+        X_test = pd.read_csv(paths["X_test"])
+        y_test = pd.read_csv(paths["y_test"]).iloc[:, 0]
     except FileNotFoundError:
         raise Exception("Нет очищенных данных. Сначала запустите пайплайн на вкладке 'Анализ данных'.")
 
@@ -28,6 +35,14 @@ def run_optimization_all(n_trials: int = 15):
         "Huber Regressor", "Ridge Regressor", "Lasso Regressor",
         "ElasticNet", "Random Forest", "Bagging Regressor", "Bayesian Regression"
     ]
+    if task == "example":
+        model_names.extend([
+            "Bagging (Huber)",
+            "Voting Ensemble",
+            "Extra Trees",
+            "Gradient Boosting",
+            "Stacking Ensemble",
+        ])
 
     results = []
 
@@ -64,6 +79,56 @@ def run_optimization_all(n_trials: int = 15):
                     n_estimators=n_estimators,
                     max_samples=max_samples,
                     random_state=42
+                )
+            elif model_name == "Bagging (Huber)":
+                n_estimators = trial.suggest_int("n_estimators", 10, 40, step=10)
+                max_samples = trial.suggest_float("max_samples", 0.6, 1.0)
+                model = BaggingRegressor(
+                    estimator=HuberRegressor(alpha=10.0, epsilon=1.5, max_iter=1000),
+                    n_estimators=n_estimators,
+                    max_samples=max_samples,
+                    random_state=42,
+                )
+            elif model_name == "Voting Ensemble":
+                model = VotingRegressor([
+                    ("bayes", BayesianRidge(fit_intercept=True)),
+                    ("ridge", Ridge(alpha=10.0)),
+                    ("huber", HuberRegressor(alpha=10.0, epsilon=1.5, max_iter=1000)),
+                ])
+            elif model_name == "Extra Trees":
+                n_estimators = trial.suggest_int("n_estimators", 50, 200, step=50)
+                max_depth = trial.suggest_int("max_depth", 2, 8)
+                min_samples_leaf = trial.suggest_int("min_samples_leaf", 2, 8)
+                model = ExtraTreesRegressor(
+                    n_estimators=n_estimators,
+                    max_depth=max_depth,
+                    min_samples_leaf=min_samples_leaf,
+                    random_state=42,
+                )
+            elif model_name == "Gradient Boosting":
+                n_estimators = trial.suggest_int("n_estimators", 40, 120, step=20)
+                learning_rate = trial.suggest_float("learning_rate", 0.02, 0.2, log=True)
+                max_depth = trial.suggest_int("max_depth", 1, 3)
+                min_samples_leaf = trial.suggest_int("min_samples_leaf", 2, 8)
+                model = GradientBoostingRegressor(
+                    n_estimators=n_estimators,
+                    learning_rate=learning_rate,
+                    max_depth=max_depth,
+                    min_samples_leaf=min_samples_leaf,
+                    random_state=42,
+                )
+            elif model_name == "Stacking Ensemble":
+                final_alpha = trial.suggest_float("final_alpha", 0.1, 20.0, log=True)
+                model = StackingRegressor(
+                    estimators=[
+                        ("ridge", Ridge(alpha=10.0)),
+                        ("huber", HuberRegressor(alpha=10.0, epsilon=1.5, max_iter=1000)),
+                        ("et", ExtraTreesRegressor(
+                            n_estimators=80, max_depth=3, min_samples_leaf=5, random_state=42
+                        )),
+                    ],
+                    final_estimator=Ridge(alpha=final_alpha),
+                    cv=min(5, len(X_train)),
                 )
             elif model_name == "Bayesian Regression":
                 tol = trial.suggest_float("tol", 1e-5, 1e-2, log=True)
@@ -116,6 +181,34 @@ def run_optimization_all(n_trials: int = 15):
             final_model = RandomForestRegressor(**model_params, random_state=42)
         elif model_name == "Bagging Regressor":
             final_model = BaggingRegressor(**model_params, random_state=42)
+        elif model_name == "Bagging (Huber)":
+            final_model = BaggingRegressor(
+                estimator=HuberRegressor(alpha=10.0, epsilon=1.5, max_iter=1000),
+                random_state=42,
+                **model_params,
+            )
+        elif model_name == "Voting Ensemble":
+            final_model = VotingRegressor([
+                ("bayes", BayesianRidge(fit_intercept=True)),
+                ("ridge", Ridge(alpha=10.0)),
+                ("huber", HuberRegressor(alpha=10.0, epsilon=1.5, max_iter=1000)),
+            ])
+        elif model_name == "Extra Trees":
+            final_model = ExtraTreesRegressor(**model_params, random_state=42)
+        elif model_name == "Gradient Boosting":
+            final_model = GradientBoostingRegressor(**model_params, random_state=42)
+        elif model_name == "Stacking Ensemble":
+            final_model = StackingRegressor(
+                estimators=[
+                    ("ridge", Ridge(alpha=10.0)),
+                    ("huber", HuberRegressor(alpha=10.0, epsilon=1.5, max_iter=1000)),
+                    ("et", ExtraTreesRegressor(
+                        n_estimators=80, max_depth=3, min_samples_leaf=5, random_state=42
+                    )),
+                ],
+                final_estimator=Ridge(alpha=model_params["final_alpha"]),
+                cv=min(5, len(X_train)),
+            )
 
         final_model.fit(X_train_scaled, y_train)
         y_train_pred = final_model.predict(X_train_scaled)
@@ -132,8 +225,10 @@ def run_optimization_all(n_trials: int = 15):
             "best_params": best_params,
             "tuned_train_R2": round(float(r2_score(y_train, y_train_pred)), 3),
             "tuned_train_RMSE": round(float(np.sqrt(mean_squared_error(y_train, y_train_pred))), 3),
+            "tuned_train_MAPE": mape_percent(y_train, y_train_pred),
             "tuned_R2": round(float(r2_score(y_test, y_test_pred)), 3),
             "tuned_RMSE": round(float(np.sqrt(mean_squared_error(y_test, y_test_pred))), 3),
+            "tuned_MAPE": mape_percent(y_test, y_test_pred),
             "plot_image": plot_bundle["plot_image"]
         })
 

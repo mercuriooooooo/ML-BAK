@@ -11,7 +11,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
   ];
 
   return (
-    <div className="w-64 bg-white border-r border-gray-200 flex flex-col z-10 shadow-sm">
+    <div className="w-64 shrink-0 bg-white border-r border-gray-200 flex flex-col z-10 shadow-sm">
       <div className="p-6 border-b border-gray-100">
         <h2 className="text-xl font-bold text-gray-800 tracking-tight">ML-VAK</h2>
         <p className="text-xs text-gray-500 mt-1">Панель управления</p>

@@ -2,7 +2,8 @@ from fastapi import FastAPI, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from llm_service import get_ai_response
-from ml_core import prepare_preview, prepare_example_preview, finish_training
+from ml_core import prepare_preview, finish_training
+from ml_example import prepare_example, finish_example
 from ml_optuna import run_optimization_all
 from typing import Optional, Dict, Any, List
 
@@ -47,7 +48,7 @@ async def preview_dataset(
 @app.post("/api/preview/example")
 async def preview_example():
     try:
-        results = prepare_example_preview()
+        results = prepare_example()
         return {"status": "success", "data": results}
     except Exception as e:
         return {"status": "error", "message": str(e)}
@@ -55,7 +56,10 @@ async def preview_example():
 @app.post("/api/train")
 async def train_endpoint(req: TrainRequest):
     try:
-        results = finish_training(req.features, task=req.task)
+        if req.task == "example":
+            results = finish_example(req.features)
+        else:
+            results = finish_training(req.features, task=req.task)
         return {"status": "success", "data": results}
     except Exception as e:
         return {"status": "error", "message": str(e)}

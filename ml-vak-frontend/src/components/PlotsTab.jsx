@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, AlertTriangle, LineChart as LineChartIcon, Zap } from 'lucide-react';
+import ZoomableImage from './ZoomableImage';
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
 export default function PlotsTab({ mlResults, tuneResults }) {
   // Управление состоянием трех шторок (по умолчанию открыта первая)
   const [openSections, setOpenSections] = useState({
     anomalies: true,
-    beforeTuning: false,
+    beforeTuning: true,
     afterTuning: false,
   });
 
@@ -34,6 +35,19 @@ export default function PlotsTab({ mlResults, tuneResults }) {
         <LineChartIcon className="text-blue-500" /> Графический анализ
       </h2>
 
+      {mlResults.forecast_image && (
+        <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
+          <h3 className="font-semibold text-gray-800 mb-3 pb-2 border-b">
+            Прогноз ФС Ткк по времени и топ неколлинеарных признаков
+          </h3>
+          <ZoomableImage
+            src={`data:image/png;base64,${mlResults.forecast_image}`}
+            alt="Прогноз ФС Ткк и корреляции признаков"
+            className="w-full h-auto rounded-lg object-contain"
+          />
+        </div>
+      )}
+
       {/* ШТОРКА 1: Аномалии и выбросы */}
       <div className="border border-gray-200 rounded-xl bg-white shadow-sm overflow-hidden">
         <button
@@ -59,6 +73,9 @@ export default function PlotsTab({ mlResults, tuneResults }) {
                 <div className="flex justify-between p-3 bg-orange-50 text-orange-700 rounded-lg">
                   <span>Удалено жестких выбросов (IQR + Z-score):</span>
                   <span className="font-bold">{mlResults.hard_outliers ?? 0}</span>
+                </div>
+                <div className="p-3 bg-orange-50/60 text-orange-800 rounded-lg text-xs">
+                  Признаки, отмеченные в чате: {(mlResults.outlier_features || []).join(', ') || 'не отмечены'}
                 </div>
                 <div className="flex justify-between p-3 bg-red-50 text-red-700 rounded-lg">
                   <span>Удалено ансамблевых аномалий (IF + LOF + DBSCAN):</span>
@@ -103,7 +120,7 @@ export default function PlotsTab({ mlResults, tuneResults }) {
                 <h3 className="font-semibold text-gray-800 mb-3 pb-2 border-b">
                   Распределение признаков и статистические выбросы (Boxplots)
                 </h3>
-                <img
+                <ZoomableImage
                   src={`data:image/png;base64,${mlResults.boxplots_image}`}
                   alt="Boxplots признаков"
                   className="w-full h-auto rounded-lg object-contain"
@@ -117,11 +134,11 @@ export default function PlotsTab({ mlResults, tuneResults }) {
                 <h3 className="font-semibold text-gray-800 mb-3 pb-2 border-b">
                   Карта ансамблевых аномалий (IF + LOF + DBSCAN)
                 </h3>
-                <div className="flex justify-center">
-                  <img
+                <div className="mx-auto max-w-2xl">
+                  <ZoomableImage
                     src={`data:image/png;base64,${mlResults.anomalies_scatter_image}`}
                     alt="Карта аномалий"
-                    className="max-w-2xl w-full h-auto rounded-lg object-contain"
+                    className="w-full h-auto rounded-lg object-contain"
                   />
                 </div>
               </div>
@@ -154,7 +171,7 @@ export default function PlotsTab({ mlResults, tuneResults }) {
                   </span>
                 </div>
                 {model.plot_image ? (
-                  <img
+                  <ZoomableImage
                     src={`data:image/png;base64,${model.plot_image}`}
                     alt={`График ${model.name}`}
                     className="w-full h-auto rounded-lg object-contain"
@@ -198,7 +215,7 @@ export default function PlotsTab({ mlResults, tuneResults }) {
                       </span>
                     </div>
                     {model.plot_image ? (
-                      <img
+                      <ZoomableImage
                         src={`data:image/png;base64,${model.plot_image}`}
                         alt={`График ${model.name} после Optuna`}
                         className="w-full h-auto rounded-lg object-contain"

@@ -1,0 +1,13 @@
+{
+  "lab_rows_raw": 158,
+  "lab_rows_valid": 84,
+  "lab_rows_agg": 84,
+  "sensor_rows": 14131,
+  "sensor_columns": 86,
+  "constant_removed": [
+    "FIRC2810",
+    "TIR2718"
+  ],
+  "joined_rows": 84,
+  "features_before": 84
+}
